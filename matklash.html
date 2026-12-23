@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Матклаш</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:8px;background:#14171f;color:#eef;font:15px system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+h1{margin:0 0 6px;font-size:21px}
+#board{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;margin:6px 0;touch-action:manipulation}
+.c{aspect-ratio:1;position:relative;background:#2b3040;border:0;padding:0;border-radius:3px;color:#fff;overflow:hidden}
+.r0{background:#6a2a33}.r1{background:#1f446c}.r2{background:#6a5a17}.r3{background:#215a34}
+.off{background-image:repeating-linear-gradient(45deg,transparent 0 4px,#0009 4px 7px)}
+.wall{background:repeating-linear-gradient(0deg,#999 0 5px,#555 5px 7px)}
+.sel{outline:3px solid #fff;outline-offset:-3px}
+.go{box-shadow:inset 0 0 0 3px #52f0a0}.kr{box-shadow:inset 0 0 0 3px #ffb02e}
+.d{position:absolute;left:12%;width:76%;height:30%;border-radius:50%;border:1px solid #000a}
+.x{position:absolute;left:8%;width:84%;height:24%;background:#a9713c;border:1px solid #402a10}
+.k0{background:#ff5d6c}.k1{background:#4aa8ff}.k2{background:#ffd43b}.k3{background:#48d477}
+.n,.m{position:absolute;font-weight:700;font-size:11px;text-shadow:0 0 3px #000,0 0 3px #000;line-height:1}
+.n{right:1px;bottom:1px}.m{left:1px;top:1px}
+.row{display:flex;gap:5px;margin:5px 0}
+button.b{flex:1;min-width:0;padding:10px 2px;border:0;border-radius:8px;background:#39405a;color:#fff;font:inherit;font-size:14px}
+button.t0{background:#a8323e}button.t1{background:#1f63a8}button.t2{background:#8a7010}button.t3{background:#1f7a42}
+select.b{flex:1;padding:8px;border:0;border-radius:8px;background:#39405a;color:#fff;font:inherit;font-size:14px}
+button.b.on{outline:3px solid #fff}
+button.b:disabled{opacity:.4}
+#msg{min-height:40px}
+#plans,#log,#msg{font-size:13px;overflow-wrap:anywhere}
+#log{max-height:180px;overflow:auto;padding-left:26px}
+details{margin:8px 0;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>МАТКЛАШ</h1>
+<div class="row"><select id="level" class="b" aria-label="Сложность ботов"></select><button class="b" id="watch">Режим зрителя</button></div>
+<div class="row" id="teams"></div>
+<div id="info"></div>
+<div id="board"></div>
+<div id="msg" aria-live="polite"></div>
+<div class="row"><button class="b" id="clear">Отменить выбор</button></div>
+<div class="row"><button class="b" id="run">Выполнить общий ход</button></div>
+<div id="plans"></div>
+<ol id="log" reversed></ol>
+<div class="row"><button class="b" id="new">Новая партия</button></div>
+<details><summary>Правила</summary>
+<p><b>Боты.</b> Вы играете красными, боты — остальными. Боты выбирают ход в начале общего хода и не меняют его, их планы видны. В режиме зрителя играют четыре бота.</p>
+<p><b>Ход.</b> Все команды ходят одновременно. Общий ход выполняется сразу после вашего выбора. Если можно прыгать дальше, повторное нажатие на конечную клетку заканчивает ход. Пропуск запрещён. Ходит только верхняя фишка, только по прямой.</p>
+<p><b>Высота</b> = фишки + Коробы.</p>
+<p><b>Ход по высоте:</b> по прямой ровно на высоту своей стопки: одиночная на соседнюю, из 2 фишек через одну клетку, из 3 через две. На пустую клетку или на стопку (чужую не выше вашей). Пустые клетки между не мешают, стены и чужие стопки выше вашей мешают. Если вы прошли над пустой клеткой и встали на пустую, ход заканчивается.</p>
+<p><b>Обычный прыжок:</b> ровно на высоту своей стопки, все клетки между заняты. Чужую стопку выше своей не перепрыгнуть и на неё не сесть. Свои — любые. </p>
+<p><b>Застоп:</b> прыжок через соседнюю занятую клетку на следующую. Перепрыгиваемая и конечная стопки (свои тоже) не выше вашей. Прыжки разных видов можно соединять в цепочку.</p>
+<p><b>Крутень:</b> 4 и более прыжков с возвратом на старт, клетки по пути не повторяются (оранжевая рамка). Под стопкой появляется Короб.</p>
+<p><b>Территория:</b> клетка красится, когда фишка уходит с нейтральной клетки. На пустую чужую встать нельзя. Штриховка: на чужой территории стоит стопка, территория не действует.</p>
+<p><b>Переклаш:</b> общая конечная клетка — фишки уничтожены, стена. Общая цель и общая перепрыгиваемая стопка — обе на месте. Прыжок на клетку, которую покидает последний объект — стена. Обмен местами запрещён.</p>
+<p><b>Бутерброд:</b> внутри одной стопки С–К–С, все участвующие фишки уничтожаются.</p>
+<p><b>Конец:</b> команда без допустимых ходов выбывает, её фишки и территория остаются. Побеждает последняя.</p>
+<p><b>Пока нет:</b> намеренное строительство стен (следующий этап).</p>
+</details>
+</main>
+<script id="logic">
+const N=10,T=['Красные','Синие','Жёлтые','Зелёные'],L=['К','С','Ж','З'],DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const nm=i=>'abcdefghij'[i%N]+(N-Math.floor(i/N));
+const sq=n=>(N-+n.slice(1))*N+'abcdefghij'.indexOf(n[0]);
+const START=[['a1','a2','b1'],['a10','a9','b10'],['j10','j9','i10'],['j1','j2','i1']];
+function newState(){
+  const cells=Array.from({length:N*N},()=>({s:[],box:0,wall:false,terr:-1}));
+  START.forEach((list,t)=>list.forEach(n=>cells[sq(n)].s=[t]));
+  return {cells,dead:[0,0,0,0],out:[false,false,false,false],turn:1,over:null};
+}
+const topOf=c=>c.s[c.s.length-1];
+const height=c=>c.s.length+c.box;
+/* Все следующие прыжки для хода m (path: старт и клетки приземлений). */
+function legs(st,team,m){
+  const from=m.path[0],cur=m.path[m.path.length-1],n=m.path.length;
+  const H=i=>height(st.cells[i])-(i===from?1:0);
+  const who=i=>{const s=st.cells[i].s;return s[s.length-(i===from?2:1)];};
+  const moved=cur!==from;
+  if(n>1&&!moved)return [];
+  const onEmpty=moved&&H(cur)===0;
+  if(onEmpty){const p=m.path[n-2];if(Math.abs(p%N-cur%N)+Math.abs(Math.floor(p/N)-Math.floor(cur/N))===1)return [];}
+  const h=moved?H(cur)+1:height(st.cells[from]);
+  /* После хода через пустую клетку цепочка не продолжается. */
+  if(n===2&&onEmpty){
+    const dx=Math.sign(cur%N-from%N),dy=Math.sign(Math.floor(cur/N)-Math.floor(from/N));
+    for(let i=from+dy*N+dx;i!==cur;i+=dy*N+dx)if(H(i)===0)return [];
+  }
+  const found=new Map();
+  const cell=(dx,dy,k)=>{const x=cur%N+dx*k,y=Math.floor(cur/N)+dy*k;return x<0||y<0||x>=N||y>=N?-1:y*N+x;};
+  function land(to,over,jumper){
+    if(to<0||st.cells[to].wall)return;
+    const size=H(to);
+    if(to===from&&!(n>=4&&new Set(m.path).size===n))return;
+    if(size===0){const t=st.cells[to].terr;if(to!==from&&t>=0&&t!==team)return;}
+    else if((jumper||who(to)!==team)&&size>h)return;
+    if(!found.has(to))found.set(to,{from,to,path:[...m.path,to],over:[...m.over,...over]});
+  }
+  for(const [dx,dy] of DIRS){
+    /* Ход на высоту своей стопки по прямой: пустые клетки между не мешают. */
+    if(n===1){
+      const end=cell(dx,dy,h),over=[];
+      let ok=end>=0;
+      for(let k=1;k<h&&ok;k++){
+        const i=cell(dx,dy,k);
+        if(st.cells[i].wall||(who(i)!==team&&H(i)>h))ok=false;else if(H(i)>0)over.push(i);
+      }
+      if(ok)land(end,over,false);
+    }
+    if(!onEmpty){
+      const over=[];let ok=true;
+      for(let k=1;k<h&&ok;k++){
+        const i=cell(dx,dy,k);
+        if(i<0||st.cells[i].wall||H(i)===0||(who(i)!==team&&H(i)>h))ok=false;else over.push(i);
+      }
+      if(ok)land(cell(dx,dy,h),over,false);
+    }
+    const mid=cell(dx,dy,1);
+    if(mid>=0&&!st.cells[mid].wall&&H(mid)>0&&H(mid)<=h)land(cell(dx,dy,2),[mid],true);
+  }
+  return [...found.values()];
+}
+function firstMoves(st,team,from){
+  const c=st.cells[from];
+  if(st.out[team]||c.wall||!c.s.length||topOf(c)!==team)return [];
+  return legs(st,team,{path:[from],over:[]});
+}
+const allMoves=(st,t)=>st.cells.flatMap((_,i)=>firstMoves(st,t,i));
+/* plan[t] — ход команды t или null. Всё считается по исходному полю. */
+function judge(st,plan){
+  const ts=[0,1,2,3].filter(t=>plan[t]),stay=new Set(),clash=new Set(),walled=new Set();
+  for(const a of ts)for(const b of ts){
+    if(a>=b)continue;
+    const A=plan[a],B=plan[b];
+    if(A.to===B.from&&B.to===A.from)return {bad:'Обмен местами запрещён: '+T[a]+' и '+T[b]+'.',teams:[a,b]};
+    if(A.to===B.to&&A.over.some(i=>B.over.includes(i))){stay.add(a);stay.add(b);}
+  }
+  const go=ts.filter(t=>!stay.has(t));
+  for(const a of go)if(go.some(b=>b!==a&&plan[b].to===plan[a].to))clash.add(a);
+  for(const a of go)if(!clash.has(a)&&go.some(b=>b!==a&&plan[b].from===plan[a].to&&height(st.cells[plan[b].from])===1))walled.add(a);
+  return {stay,clash,walled,go};
+}
+function sandwich(s){
+  const bad=new Set();
+  for(let i=0;i<s.length;i++){
+    let j=i+1;const y=s[j];
+    if(y===undefined||y===s[i])continue;
+    while(s[j]===y)j++;
+    if(s[j]===s[i])for(let k=i;k<=j;k++)bad.add(k);
+  }
+  return bad;
+}
+function resolve(st,plan){
+  const v=judge(st,plan);
+  if(v.bad)return {error:v.bad};
+  const n=JSON.parse(JSON.stringify(st)),log=[],claim=new Map();
+  n.turn++;
+  for(const t of v.stay)log.push(T[t]+': встреча прыжков, фишка осталась на месте.');
+  for(const t of v.go){
+    const m=plan[t];n.cells[m.from].s.pop();
+    for(const i of m.path.slice(0,-1))if(i!==m.to){if(!claim.has(i))claim.set(i,new Set());claim.get(i).add(t);}
+  }
+  for(const [i,set] of claim){
+    if(n.cells[i].terr>=0)continue;
+    if(set.size===1)n.cells[i].terr=[...set][0];
+    else log.push('Клетку '+nm(i)+' покинули разные команды сразу: она осталась нейтральной.');
+  }
+  for(const t of v.go){
+    const m=plan[t],c=n.cells[m.to];
+    if(v.clash.has(t)){c.wall=true;n.dead[t]++;log.push('ПЕРЕКЛАШ на '+nm(m.to)+': '+T[t]+' теряют фишку.');}
+    else if(v.walled.has(t)){c.wall=true;n.dead[t]++;log.push(T[t]+': прыжок на освобождаемую клетку '+nm(m.to)+', фишка стала стеной.');}
+    else{
+      c.s.push(t);
+      log.push(T[t]+': '+m.path.map(nm).join('→')+'.');
+      if(m.to===m.from){c.box++;log.push('КРУТЕНЬ: на '+nm(m.to)+' появился Короб.');}
+    }
+  }
+  n.cells.forEach((c,i)=>{
+    const bad=sandwich(c.s);if(!bad.size)return;
+    c.s.forEach((t,k)=>{if(bad.has(k))n.dead[t]++;});
+    c.s=c.s.filter((_,k)=>!bad.has(k));
+    log.push('БУТЕРБРОД на '+nm(i)+': уничтожено фишек '+bad.size+'.');
+  });
+  const lost=[0,1,2,3].filter(t=>!n.out[t]&&!allMoves(n,t).length);
+  for(const t of lost){n.out[t]=true;log.push(T[t]+' выбывают: нет допустимых ходов.');}
+  const alive=[0,1,2,3].filter(t=>!n.out[t]);
+  if(alive.length===1)n.over='Победа: '+T[alive[0]]+'!';
+  if(!alive.length)n.over='Ничья: оставшиеся команды выбыли одновременно.';
+  return {state:n,log};
+}
+</script>
+<script id="bot">
+const LEVELS=['Очень легко','Легко','Дефолтно','Нормально','Сложно','Очень сложно'];
+/* random: доля случайных ходов; samples: сколько вариантов ответа соперников проверяется */
+const CFG=[{random:1,chains:false},{random:1,chains:true},{random:.5,samples:1,chains:true},{random:.2,samples:3,chains:true},{random:0,samples:8,chains:true},{random:0,samples:20,chains:true}];
+const any=a=>a[Math.random()*a.length|0];
+function options(st,t,chains){
+  const out=allMoves(st,t);
+  if(chains)for(let k=0;k<out.length&&out.length<80;k++)if(out[k].path.length<6)out.push(...legs(st,t,out[k]).filter(m=>m.to===m.from||!out[k].path.includes(m.to)));
+  return out;
+}
+function score(st,t){
+  if(st.out[t])return -1000;
+  let v=0;
+  for(let u=0;u<4;u++)if(u!==t&&st.out[u])v+=150;
+  st.cells.forEach((c,i)=>{
+    c.s.forEach((u,k)=>{v+=u===t?100:-30;if(u===t&&k<c.s.length-1)v-=12;});
+    if(c.s.length>1&&!c.wall){if(c.s[0]===t&&topOf(c)!==t)v+=10;}
+    if(topOf(c)===t&&!c.wall){v+=c.box*8;v+=Math.min(firstMoves(st,t,i).length,6)*4;}
+  });
+  for(let u=0;u<4;u++)if(u!==t&&!st.out[u])v-=allMoves(st,u).length;
+  return v;
+}
+/* Бот видит только поле: чужие планы он не подглядывает, а угадывает. */
+function botMove(st,t,level,banned){
+  const cfg=CFG[level],mine=options(st,t,cfg.chains).filter(m=>!banned(m));
+  if(!mine.length)return null;
+  if(Math.random()<cfg.random)return any(mine);
+  const others=[0,1,2,3].filter(u=>u!==t&&!st.out[u]).map(u=>[u,options(st,u,true)]);
+  const samples=Array.from({length:cfg.samples},()=>others.map(([u,a])=>[u,any(a)]));
+  let best=null,top=-Infinity;
+  for(const m of mine){
+    let sum=0,n=0;
+    for(const sample of samples){
+      const plan=[null,null,null,null];plan[t]=m;
+      for(const [u,x] of sample){if(!x)continue;plan[u]=x;if(judge(st,plan).bad)plan[u]=null;}
+      sum+=score(resolve(st,plan).state,t);n++;
+    }
+    const v=sum/n+Math.random()*3;
+    if(v>top){top=v;best=m;}
+  }
+  return best;
+}
+/* Планы всех ботов без взаимных обменов местами. */
+function botPlans(st,bots,level){
+  for(let attempt=0;attempt<20;attempt++){
+    const plan=[null,null,null,null];let ok=true;
+    for(const t of [...bots].sort(()=>Math.random()-.5)){
+      if(st.out[t])continue;
+      plan[t]=botMove(st,t,attempt<5?level:1,m=>{const q=[...plan];q[t]=m;return !!judge(st,q).bad;});
+      if(!plan[t])ok=false;
+    }
+    const human=!bots.includes(0)&&!st.out[0];
+    if(ok&&(!human||allMoves(st,0).some(m=>{const q=[...plan];q[0]=m;return !judge(st,q).bad;})))return plan;
+  }
+  return [null,null,null,null];
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let st,plan,team,pick,note,journal,spectator=false,playing=false,timer=null,level=2;
+function planBots(){
+  const mine=spectator?null:plan[0];
+  plan=botPlans(st,spectator?[0,1,2,3]:[1,2,3],level);
+  if(mine)plan[0]=mine;
+}
+function stop(){playing=false;clearTimeout(timer);}
+function reset(){
+  stop();st=newState();plan=[null,null,null,null];team=0;pick=null;journal=[];
+  note=spectator?'Нажмите «Смотреть».':'Вы играете красными. Выберите фишку.';
+  planBots();draw();
+}
+function targets(){
+  if(st.over||st.out[team]||pick===null)return [];
+  const p=plan[team];
+  return p&&pick===p.to?legs(st,team,p):firstMoves(st,team,pick);
+}
+function why(i){
+  const c=st.cells[i];
+  if(c.wall)return 'Это стена.';
+  if(pick===null)return 'Здесь нет вашей фишки сверху.';
+  const dx=i%N-pick%N,dy=Math.floor(i/N)-Math.floor(pick/N);
+  if(dx&&dy)return 'Диагонали запрещены.';
+  if(plan[team]&&i===plan[team].from)return 'Крутень: нужно не меньше 4 прыжков без повтора клеток.';
+  if(!height(c)&&c.terr>=0&&c.terr!==team)return 'Пустая чужая территория непроходима.';
+  return 'Так прыгнуть нельзя: не та дальность, нет опоры или стопка выше вашей.';
+}
+function tap(i){
+  if(st.over||spectator)return;
+  /* Повторное нажатие на конечную клетку завершает цепочку. */
+  if(plan[0]&&pick===i&&plan[0].to===i){commit();return;}
+  const move=targets().find(m=>m.to===i),c=st.cells[i];
+  if(move){
+    plan[team]=move;pick=i;
+    if(!legs(st,team,move).length){commit();return;}
+    note='Прыгайте дальше или нажмите на эту клетку ещё раз, чтобы закончить ход.';
+    draw();return;
+  }
+  if(!st.out[team]&&!c.wall&&c.s.length&&topOf(c)===team){
+    pick=i;plan[team]=null;
+    note=firstMoves(st,team,i).length?T[team]+': высота '+height(c)+', выберите клетку с рамкой.':'У этой фишки нет допустимых ходов.';
+  }else note=why(i);
+  draw();
+}
+function el(parent,cls,text){const d=document.createElement('span');d.className=cls;if(text!==undefined)d.textContent=text;parent.appendChild(d);return d;}
+function commit(){
+  const v=judge(st,plan);
+  if(v.bad){plan[0]=null;pick=null;note=v.bad+' Выберите другой ход.';draw();return;}
+  advance();
+}
+function draw(){
+  const go=new Set(targets().map(m=>m.to)),b=$('board');b.innerHTML='';
+  const start=plan[team]?plan[team].from:-1;
+  st.cells.forEach((c,i)=>{
+    const e=document.createElement('button');
+    e.className='c'+(c.terr>=0?' r'+c.terr:'')+(c.terr>=0&&height(c)&&!c.wall?' off':'')+(c.wall?' wall':'')+(pick===i?' sel':'')+(go.has(i)?(i===start?' kr':' go'):'');
+    e.setAttribute('aria-label',nm(i)+(c.wall?' стена':c.s.length?' '+T[topOf(c)]+' высота '+height(c):c.box?' Короб':''));
+    const items=[...Array(c.box).fill(-1),...c.s].slice(-5),step=items.length>1?Math.min(14,56/(items.length-1)):0;
+    items.forEach((t,k)=>{el(e,t<0?'x':'d k'+t).style.bottom=(8+k*step)+'%';});
+    if(height(c))el(e,'n',height(c));
+    const mark=[0,1,2,3].filter(t=>plan[t]&&plan[t].to===i).map(t=>L[t]).join('');
+    if(mark)el(e,'m','→'+mark);
+    e.onclick=()=>tap(i);b.appendChild(e);
+  });
+  const row=$('teams');row.innerHTML='';
+  T.forEach((name,t)=>{
+    const e=document.createElement('button');
+    e.className='b t'+t+(!spectator&&t===0?' on':'');
+    e.textContent=name+(st.out[t]?' ✕':plan[t]?' ✓':'');
+    e.disabled=!!st.out[t];row.appendChild(e);
+  });
+  const left=[0,0,0,0];st.cells.forEach(c=>c.s.forEach(t=>left[t]++));
+  $('info').textContent='Ход '+st.turn+' · фишки '+left.map((v,t)=>L[t]+':'+v).join(' ')+' · уничтожено '+st.dead.map((v,t)=>L[t]+':'+v).join(' ');
+  $('msg').textContent=st.over||note;
+  /* Кнопка нужна только зрителю или когда красные выбыли. */
+  $('run').hidden=!spectator&&!st.out[0];
+  $('run').disabled=!!st.over;
+  $('run').textContent=playing?'Пауза':'Смотреть';
+  $('clear').hidden=spectator;
+  $('watch').textContent=spectator?'Играть самому':'Режим зрителя';
+  $('plans').textContent=plan.map((p,t)=>p?T[t]+': '+p.path.map(nm).join('→'):'').filter(Boolean).join(' · ');
+  $('log').innerHTML='';journal.forEach(x=>{const li=document.createElement('li');li.textContent=x;$('log').appendChild(li);});
+}
+$('clear').onclick=()=>{plan[0]=null;pick=null;note='Выбор отменён.';draw();};
+function advance(){
+  const r=resolve(st,plan);if(r.error){planBots();return;}
+  journal.unshift(r.log.join(' '));
+  st=r.state;plan=[null,null,null,null];pick=null;note=r.log.join(' ');
+  if(!st.over)planBots();else stop();
+  draw();
+}
+function tick(){if(!playing)return;advance();if(playing)timer=setTimeout(tick,1300);}
+$('run').onclick=()=>{
+  if(playing){stop();draw();}else{playing=true;draw();timer=setTimeout(tick,600);}
+};
+$('watch').onclick=()=>{spectator=!spectator;reset();};
+LEVELS.forEach((n,i)=>$('level').add(new Option('Боты: '+n,i)));
+$('level').value=level;
+$('level').onchange=()=>{level=+$('level').value;if(!st.over){planBots();draw();}};
+$('new').onclick=reset;
+reset();
+</script>
+</body>
+</html>
